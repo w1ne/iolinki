@@ -840,6 +840,7 @@ static void isdu_reply_ds_result(iolink_isdu_ctx_t* ctx, const iolink_ds_ctx_t* 
 /**
  * @brief Raise the Data Storage upload request (10.4.2, Table 100 T2/T7).
  *
+ * Callers have already committed the pending flag with the parameter record.
  * DS_UPLOAD_FLAG is set in every case. The DS_UPLOAD_REQ Event (single shot
  * Notification 0xFF91) is suppressed while the Data Storage lock is set.
  */
@@ -992,12 +993,19 @@ static void handle_system_command(iolink_isdu_ctx_t* ctx, uint8_t cmd)
             isdu_reply_data(ctx, 0U);
             return;
 
-        case IOLINK_CMD_APPLICATION_RESET: /* 0x81, 10.7.3 */
+        case IOLINK_CMD_APPLICATION_RESET: { /* 0x81, 10.7.3 */
             if (!isdu_reset_supported(ctx, cmd)) {
                 break;
             }
-            /* Table 101: Access locks "Default" (checked NVM write first). */
-            if (iolink_params_ctx_reset_access_locks(isdu_params_ctx(ctx)) != 0) {
+            /* Table 101: default access locks and pending DS upload, one NVM write. */
+            int reset_ret;
+            if (ds != NULL) {
+                reset_ret = iolink_params_ctx_reset_access_locks_for_upload(isdu_params_ctx(ctx));
+            }
+            else {
+                reset_ret = iolink_params_ctx_reset_access_locks(isdu_params_ctx(ctx));
+            }
+            if (reset_ret != 0) {
                 isdu_reply_error(ctx, IOLINK_ISDU_ERROR_APP_DEV);
                 return;
             }
@@ -1008,6 +1016,7 @@ static void handle_system_command(iolink_isdu_ctx_t* ctx, uint8_t cmd)
             isdu_request_ds_upload(ctx, ds, isdu_access_locks(ctx));
             isdu_reply_data(ctx, 0U);
             return;
+        }
 
         case IOLINK_CMD_RESTORE_FACTORY_SETTINGS: /* 0x82, 10.7.4 */
             if (!isdu_restore_factory_state(ctx)) {
