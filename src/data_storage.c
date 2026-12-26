@@ -58,6 +58,9 @@ void iolink_ds_bind_params(iolink_ds_ctx_t* ctx, iolink_params_ctx_t* params_ctx
 {
     if (ctx != NULL) {
         ctx->params_ctx = params_ctx;
+        if (params_ctx != NULL) {
+            ctx->upload_requested = params_ctx->ds_upload_requested;
+        }
     }
 }
 
@@ -68,6 +71,23 @@ static iolink_params_ctx_t* ds_params(const iolink_ds_ctx_t* ctx)
         return ctx->params_ctx;
     }
     return iolink_params_get_legacy_ctx();
+}
+
+/** @brief Commit a change to the pending upload flag before acknowledging it. */
+static int ds_commit_upload_flag(iolink_ds_ctx_t* ctx, bool requested)
+{
+    iolink_params_ctx_t* params = ds_params(ctx);
+    if (params->ds_upload_requested != requested) {
+        iolink_params_ctx_t candidate = *params;
+        candidate.ds_upload_requested = requested;
+        if (iolink_params_ctx_commit(params, &candidate, true) != 0) {
+            ctx->last_result = IOLINK_DS_ERR_STORAGE;
+            return IOLINK_DS_CMD_COMMIT_FAILED;
+        }
+    }
+    ctx->upload_requested = requested;
+    ctx->last_result = IOLINK_DS_OK;
+    return IOLINK_DS_OK;
 }
 
 /** @brief Discard staged download data and the session flags. */
@@ -481,9 +501,10 @@ void iolink_ds_check(iolink_ds_ctx_t* ctx, uint16_t master_checksum)
  *
  * Always leaves the engine IDLE with staging discarded.
  */
-static int ds_finish_download(iolink_ds_ctx_t* ctx, bool store)
+static int ds_finish_download(iolink_ds_ctx_t* ctx, bool store, bool clear_upload)
 {
     int res = IOLINK_DS_OK;
+    const bool requested = store || (!clear_upload && ctx->upload_requested);
 
     if (ctx->session_invalid) {
         /* Table 98 rule 4/7: a rejected write invalidates the whole set; the
@@ -491,7 +512,8 @@ static int ds_finish_download(iolink_ds_ctx_t* ctx, bool store)
         res = IOLINK_DS_ERR_INVALID;
     }
     else if (ctx->staged_valid) {
-        /* One NVM write for the whole staged set; RAM changes only on success. */
+        /* Commit the parameter set and pending upload flag in the same record. */
+        ctx->candidate.ds_upload_requested = requested;
         if (iolink_params_ctx_commit(ds_params(ctx), &ctx->candidate, true) != 0) {
             res = IOLINK_DS_ERR_STORAGE;
         }
@@ -506,13 +528,15 @@ static int ds_finish_download(iolink_ds_ctx_t* ctx, bool store)
         /* No staged image: parameters may have been written individually. */
         res = IOLINK_DS_ERR_INVALID;
     }
+    /* In the no-staged-image path a flag transition still needs a checked NVM
+       write. In the staged path the flag was already committed with the tags. */
+    if ((res == IOLINK_DS_OK) && (ds_commit_upload_flag(ctx, requested) != IOLINK_DS_OK)) {
+        res = IOLINK_DS_ERR_STORAGE;
+    }
     ds_discard_staging(ctx);
 
-    if ((res == IOLINK_DS_OK) && store) {
-        ctx->upload_requested = true;
-        if (ctx->storage != NULL) {
-            res = iolink_ds_save(ctx);
-        }
+    if ((res == IOLINK_DS_OK) && store && (ctx->storage != NULL)) {
+        res = iolink_ds_save(ctx);
     }
     ctx->last_result = res;
     ctx->state = IOLINK_DS_STATE_IDLE;
@@ -626,8 +650,10 @@ int iolink_ds_handle_command(iolink_ds_ctx_t* ctx, uint8_t cmd, uint16_t access_
         case IOLINK_CMD_PARAM_UPLOAD_END: /* 0x02 */
             if ((ctx->state == IOLINK_DS_STATE_UPLOADING) ||
                 (ctx->state == IOLINK_DS_STATE_UPLOAD_REQ)) {
+                if (ds_commit_upload_flag(ctx, false) != IOLINK_DS_OK) {
+                    return IOLINK_DS_CMD_COMMIT_FAILED;
+                }
                 ctx->state = IOLINK_DS_STATE_IDLE;
-                ctx->upload_requested = false;
             }
             break;
 
@@ -636,7 +662,7 @@ int iolink_ds_handle_command(iolink_ds_ctx_t* ctx, uint8_t cmd, uint16_t access_
 
         case IOLINK_CMD_PARAM_DOWNLOAD_END: /* 0x04 */
             if (iolink_ds_download_open(ctx)) {
-                if (ds_finish_download(ctx, false) != IOLINK_DS_OK) {
+                if (ds_finish_download(ctx, false, false) != IOLINK_DS_OK) {
                     return IOLINK_DS_CMD_COMMIT_FAILED;
                 }
             }
@@ -646,7 +672,7 @@ int iolink_ds_handle_command(iolink_ds_ctx_t* ctx, uint8_t cmd, uint16_t access_
             if (iolink_ds_upload_open(ctx)) {
                 return IOLINK_DS_CMD_BUSY;
             }
-            if (ds_finish_download(ctx, true) != IOLINK_DS_OK) {
+            if (ds_finish_download(ctx, true, false) != IOLINK_DS_OK) {
                 return IOLINK_DS_CMD_COMMIT_FAILED;
             }
             break;
@@ -684,8 +710,10 @@ int iolink_ds_handle_ds_command(iolink_ds_ctx_t* ctx, uint8_t ds_cmd)
             if (!iolink_ds_upload_open(ctx)) {
                 return IOLINK_DS_CMD_BUSY;
             }
+            if (ds_commit_upload_flag(ctx, false) != IOLINK_DS_OK) {
+                return IOLINK_DS_CMD_COMMIT_FAILED;
+            }
             ds_discard_staging(ctx);
-            ctx->upload_requested = false; /* Table 100 T9 */
             ctx->state = IOLINK_DS_STATE_IDLE;
             return IOLINK_DS_OK;
 
@@ -701,10 +729,9 @@ int iolink_ds_handle_ds_command(iolink_ds_ctx_t* ctx, uint8_t ds_cmd)
             if (!iolink_ds_download_open(ctx)) {
                 return IOLINK_DS_CMD_BUSY;
             }
-            if (ds_finish_download(ctx, false) != IOLINK_DS_OK) {
+            if (ds_finish_download(ctx, false, true) != IOLINK_DS_OK) {
                 return IOLINK_DS_CMD_COMMIT_FAILED;
             }
-            ctx->upload_requested = false; /* Table 100 T9 */
             return IOLINK_DS_OK;
 
         case IOLINK_DS_COMMAND_BREAK:

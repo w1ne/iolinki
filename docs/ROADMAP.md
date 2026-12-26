@@ -188,7 +188,7 @@ synthetic clocks are not wire-timing measurements.
     - [x] Table B.10 objects: DS_Command, State_Property, Data_Storage_Size, Parameter_Checksum, Index_List.
     - [x] Integration with Device Access Locks (0x000C).
     - [x] DS Commands: Upload Start/End, Download Start/End, Break.
-    - [ ] DS_UPLOAD_FLAG stored in non-volatile memory (10.4.2); currently RAM only.
+    - [x] DS_UPLOAD_FLAG stored with the checksummed parameter record; restored on startup and cleared on acknowledgment/factory reset.
     - [x] Checksum mismatch recovery (device re-serializes actual params; mismatch re-triggers download).
 - [x] **Block Parameterization**: SystemCommand 0x01-0x06 with staged writes and one checked commit.
 - [x] **Events**: Diagnostic event queue and transmission logic.

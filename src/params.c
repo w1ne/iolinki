@@ -136,6 +136,9 @@ static void record_build(const iolink_params_ctx_t* ctx, bool locks_valid, uint1
         rec[REC_LOCKS] = (uint8_t) (locks >> 8);
         rec[REC_LOCKS + 1U] = (uint8_t) (locks & 0xFFU);
     }
+    if (ctx->ds_upload_requested) {
+        flags |= IOLINK_PARAMS_NVM_FLAG_DS_UPLOAD;
+    }
     rec[REC_FLAGS] = flags;
     record_put_tag(rec, REC_APP, ctx->application_tag, ctx->application_tag_valid);
     record_put_tag(rec, REC_FUNC, ctx->function_tag, ctx->function_tag_valid);
@@ -196,6 +199,7 @@ static bool record_decode(const uint8_t rec[IOLINK_PARAMS_NVM_RECORD_SIZE],
             copy_tag(tag_dst[i], tag_valid[i], &rec[tag_pos[i] + 1U], rec[tag_pos[i]]);
         }
     }
+    ctx->ds_upload_requested = (rec[REC_FLAGS] & IOLINK_PARAMS_NVM_FLAG_DS_UPLOAD) != 0U;
     *locks_valid = (rec[REC_FLAGS] & IOLINK_PARAMS_NVM_FLAG_ACCESS_LOCKS) != 0U;
     *locks = (uint16_t) (((uint16_t) rec[REC_LOCKS] << 8) | rec[REC_LOCKS + 1U]);
     return true;
@@ -448,6 +452,7 @@ static void factory_candidate(const iolink_params_ctx_t* ctx, iolink_params_ctx_
     candidate->application_tag_valid = true;
     candidate->function_tag_valid = true;
     candidate->location_tag_valid = true;
+    candidate->ds_upload_requested = false;
 }
 
 /** @brief Apply a factory-default candidate to RAM, including default access locks. */
@@ -469,6 +474,23 @@ int iolink_params_ctx_reset_access_locks(iolink_params_ctx_t* ctx)
         return -1;
     }
     return iolink_params_ctx_set_access_locks(ctx, factory_locks(ctx), true);
+}
+
+int iolink_params_ctx_reset_access_locks_for_upload(iolink_params_ctx_t* ctx)
+{
+    if ((ctx == NULL) || (ctx->device_info == NULL)) {
+        return -1;
+    }
+    iolink_params_ctx_t candidate = *ctx;
+    const uint16_t locks = factory_locks(ctx);
+    candidate.ds_upload_requested = true;
+    if (params_write_nvm(&candidate, true, locks) != 0) {
+        return -1;
+    }
+    *ctx = candidate;
+    iolink_device_info_ctx_set_access_locks(ctx->device_info, locks);
+    legacy_mirror(ctx, false, true, locks);
+    return 0;
 }
 
 int iolink_params_ctx_factory_reset_checked(iolink_params_ctx_t* ctx)

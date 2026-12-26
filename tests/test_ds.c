@@ -760,6 +760,11 @@ static void test_ds_multi_device_isolation(void** state)
     assert_tags(&b, "DEV-B", "FB", "LB");
     assert_int_equal(b.ds.current_checksum, b_cs);
 
+    /* Upload state uses the same device-local record, not a global flag. */
+    assert_int_equal(iolink_ds_handle_command(&a.ds, IOLINK_CMD_PARAM_DOWNLOAD_STORE, 0U), 0);
+    assert_true(a.ds.upload_requested);
+    assert_false(b.ds.upload_requested);
+
     /* Each device restores only its own record, including access locks. */
     ds_dev_t a2;
     ds_dev_t b2;
@@ -769,6 +774,8 @@ static void test_ds_multi_device_isolation(void** state)
     assert_tags(&b2, "DEV-B", "FB", "LB");
     assert_int_equal(iolink_params_ctx_get_access_locks(&a2.params), IOLINK_LOCK_DS);
     assert_int_equal(iolink_params_ctx_get_access_locks(&b2.params), IOLINK_LOCK_PARAM);
+    assert_true(a2.ds.upload_requested);
+    assert_false(b2.ds.upload_requested);
 }
 
 static void test_ds_factory_reset_and_access_locks(void** state)

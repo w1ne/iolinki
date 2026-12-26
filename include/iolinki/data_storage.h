@@ -172,7 +172,8 @@ void iolink_ds_init(iolink_ds_ctx_t* ctx, const iolink_ds_storage_api_t* storage
  * @brief Bind the writable parameter context used as the DS parameter source.
  *
  * @param ctx DS context
- * @param params_ctx Device-local parameter manager context to serialize/restore
+ * @param params_ctx Device-local parameter manager context to serialize/restore.
+ *        Restores the pending upload flag from the loaded parameter record.
  */
 void iolink_ds_bind_params(iolink_ds_ctx_t* ctx, iolink_params_ctx_t* params_ctx);
 

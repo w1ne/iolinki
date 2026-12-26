@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Retain the pending Data Storage upload request across device reinitialization.
+  Store the flag in the existing checksummed parameter record using a previously
+  unused bit; old records default to false without changing record size or
+  version. Parameter store, upload/download acknowledgment and reset persist
+  the corresponding state before accepting it. Rebuild consumers against the
+  updated headers. Older firmware may discard the flag when rewriting NVM.
+
 ## [3.0.0] - 2026-11-28
 
 ### Migration from 2.2.0
