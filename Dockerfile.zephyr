@@ -1,5 +1,9 @@
 FROM iolinki-zephyr-base
 
+# Zephyr main tracks its own tool requirements; a cached base image can carry an
+# older pyelftools than gen_kobject_list.py needs (>= 0.32).
+RUN /opt/python/venv/bin/python3 -m pip install --no-cache-dir 'pyelftools>=0.32'
+
 # Environment
 ENV ZEPHYR_BASE=/workdir/zephyr
 ENV ZEPHYR_EXTRA_MODULES=/workdir/modules/lib/iolinki
