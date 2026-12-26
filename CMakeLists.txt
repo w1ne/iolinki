@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
-# Version 3.0.0
-project(iolinki VERSION 3.0.0 LANGUAGES C)
+# Version 3.0.1
+project(iolinki VERSION 3.0.1 LANGUAGES C)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra")

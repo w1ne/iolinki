@@ -4,6 +4,13 @@ v3.0.0 is a major release because it changes the streaming OPERATE request wire
 format and the layout of public C structs. Update the Device and its Master
 implementation together, then rebuild every consumer against the v3 headers.
 
+## Updating from v3.0.0 to v3.0.1
+
+Rebuild all consumers against the updated parameter context. No NVM conversion
+is needed: bit `0x10` of the flags byte now records a pending upload. Old
+records start with no request. Downgrading and rewriting the record can clear
+the request. The v3.0.0 wire format is unchanged.
+
 ## Wire format: update both ends
 
 In v2.2.0, the OPERATE reply layout was corrected. v3.0.0 also corrects
