@@ -997,9 +997,74 @@ static void test_comm_loss_breaks_download_session(void** state)
     expect_nvm_tag(IOLINK_IDX_FUNCTION_TAG, "F0");
 }
 
+static void test_ds_upload_flag_persists_across_reinitialization(void** state)
+{
+    (void) state;
+    dev_start(false);
+    assert_int_equal(sys_cmd(IOLINK_CMD_PARAM_DOWNLOAD_START), 0);
+    assert_int_equal(write_tag(IOLINK_IDX_APPLICATION_TAG, "PERSISTED"), 0);
+    const int writes_before = g_nvm_writes;
+    assert_int_equal(sys_cmd(IOLINK_CMD_PARAM_DOWNLOAD_STORE), 0);
+    assert_int_equal(g_nvm_writes, writes_before + 1);
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY),
+                     IOLINK_DS_STATE_PROPERTY_UPLOAD_FLAG);
+
+    /* Reinitialize volatile device state; retain simulated NVM. */
+    dev_start(false);
+    expect_tag(IOLINK_IDX_APPLICATION_TAG, "PERSISTED");
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY),
+                     IOLINK_DS_STATE_PROPERTY_UPLOAD_FLAG);
+    assert_int_equal(ds_cmd(IOLINK_DS_COMMAND_UPLOAD_START), 0);
+    for (int i = 0; i < 10; i++) {
+        idle_cycle();
+    }
+
+    /* A rejected persistent clear must not acknowledge or clear the request. */
+    g_nvm_fail = true;
+    assert_int_equal(ds_cmd(IOLINK_DS_COMMAND_UPLOAD_END), 0x8000);
+    g_nvm_fail = false;
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY),
+                     IOLINK_DS_STATE_PROPERTY_UPLOAD | IOLINK_DS_STATE_PROPERTY_UPLOAD_FLAG);
+    assert_int_equal(ds_cmd(IOLINK_DS_COMMAND_UPLOAD_END), 0);
+    dev_start(false);
+    expect_tag(IOLINK_IDX_APPLICATION_TAG, "PERSISTED");
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY), 0U);
+
+    /* Failed flag-only request must leave RAM and NVM unchanged. */
+    g_nvm_fail = true;
+    assert_int_equal(sys_cmd(IOLINK_CMD_PARAM_DOWNLOAD_STORE), 0x8000);
+    g_nvm_fail = false;
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY), 0U);
+    dev_start(false);
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY), 0U);
+
+    /* A successful master download supersedes the pending request atomically. */
+    assert_int_equal(sys_cmd(IOLINK_CMD_PARAM_DOWNLOAD_STORE), 0);
+    assert_int_equal(ds_cmd(IOLINK_DS_COMMAND_DOWNLOAD_START), 0);
+    assert_int_equal(write_tag(IOLINK_IDX_APPLICATION_TAG, "MASTER"), 0);
+    const int download_writes = g_nvm_writes;
+    assert_int_equal(ds_cmd(IOLINK_DS_COMMAND_DOWNLOAD_END), 0);
+    assert_int_equal(g_nvm_writes, download_writes + 1);
+    dev_start(true);
+    expect_tag(IOLINK_IDX_APPLICATION_TAG, "MASTER");
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY), 0U);
+
+    /* Application reset requests an upload; factory reset deletes it. */
+    const int reset_writes = g_nvm_writes;
+    assert_int_equal(sys_cmd(IOLINK_CMD_APPLICATION_RESET), 0);
+    assert_int_equal(g_nvm_writes, reset_writes + 1);
+    dev_start(true);
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY),
+                     IOLINK_DS_STATE_PROPERTY_UPLOAD_FLAG);
+    assert_int_equal(sys_cmd(IOLINK_CMD_RESTORE_FACTORY_SETTINGS), 0);
+    dev_start(false);
+    assert_int_equal(read_u8(IOLINK_IDX_DATA_STORAGE, IOLINK_DS_SUBIDX_STATE_PROPERTY), 0U);
+}
+
 int main(void)
 {
     const struct CMUnitTest tests[] = {
+        cmocka_unit_test_setup(test_ds_upload_flag_persists_across_reinitialization, setup),
         cmocka_unit_test_setup(test_block_download_stages_and_commits_atomically, setup),
         cmocka_unit_test_setup(test_block_download_failure_keeps_previous_set, setup),
         cmocka_unit_test_setup(test_download_store_raises_ds_upload_request, setup),

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-27
+
+### Fixed
+- Retain the pending Data Storage upload request across device reinitialization.
+  Store the flag in the existing checksummed parameter record using a previously
+  unused bit; old records default to false without changing record size or
+  version. Parameter store, upload/download acknowledgment and reset persist
+  the corresponding state before accepting it. Rebuild consumers against the
+  updated headers. Older firmware may discard the flag when rewriting NVM.
+
 ## [3.0.0] - 2026-11-28
 
 ### Migration from 2.2.0
@@ -654,7 +664,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Host Demo**: `examples/host_demo` showing stack execution without hardware.
 - **Documentation**: Initial README, ROADMAP, VISION, and RELEASE_STRATEGY.
 
-[Unreleased]: https://github.com/w1ne/iolinki/compare/v3.0.0...HEAD
+[Unreleased]: https://github.com/w1ne/iolinki/compare/v3.0.1...HEAD
+[3.0.1]: https://github.com/w1ne/iolinki/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/w1ne/iolinki/compare/v2.2.0...v3.0.0
 [2.2.0]: https://github.com/w1ne/iolinki/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/w1ne/iolinki/compare/v2.1.0...v2.1.1

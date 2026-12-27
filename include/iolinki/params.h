@@ -34,7 +34,7 @@
  * The record is serialized octet by octet (no struct padding), big-endian:
  *   [0..3]   magic "IOLP"
  *   [4]      layout version (@ref IOLINK_PARAMS_NVM_LAYOUT_VERSION)
- *   [5]      flags (@ref IOLINK_PARAMS_NVM_FLAG_ACCESS_LOCKS, tag-valid bits)
+ *   [5]      flags (tag-valid bits, access locks and pending DS upload)
  *   [6..7]   DeviceAccessLocks (Index 0x000C)
  *   [8]      ApplicationTag length, [9..40]   ApplicationTag octets
  *   [41]     FunctionTag length,    [42..73]  FunctionTag octets
@@ -52,6 +52,7 @@
 #define IOLINK_PARAMS_NVM_FLAG_FUNCTION_TAG 0x02U
 #define IOLINK_PARAMS_NVM_FLAG_LOCATION_TAG 0x04U
 #define IOLINK_PARAMS_NVM_FLAG_ACCESS_LOCKS 0x08U
+#define IOLINK_PARAMS_NVM_FLAG_DS_UPLOAD 0x10U /**< Pending Data Storage upload. */
 
 /** @brief Default NVM offset of the parameter record (legacy singleton and ctx_init). */
 #ifndef IOLINK_PARAMS_NVM_DEFAULT_OFFSET
@@ -72,6 +73,7 @@ typedef struct
     bool application_tag_valid;            /**< True if the application tag has been set. */
     bool function_tag_valid;               /**< True if the function tag has been set. */
     bool location_tag_valid;               /**< True if the location tag has been set. */
+    bool ds_upload_requested;              /**< Persistent DS_UPLOAD_FLAG; defaults false. */
     iolink_device_info_ctx_t* device_info; /**< Associated device-info context. */
     uint32_t nvm_offset;                   /**< NVM offset of this device's parameter record. */
 } iolink_params_ctx_t;
@@ -159,6 +161,9 @@ int iolink_params_ctx_factory_reset_checked(iolink_params_ctx_t* ctx);
  * @return 0 on success, negative on invalid argument or NVM failure.
  */
 int iolink_params_ctx_reset_access_locks(iolink_params_ctx_t* ctx);
+
+/** @brief Application reset: persist default access locks and pending upload together. */
+int iolink_params_ctx_reset_access_locks_for_upload(iolink_params_ctx_t* ctx);
 
 /**
  * @brief Validate one parameter write into a staging copy only.
