@@ -322,6 +322,10 @@ synthetic clocks are not wire-timing measurements.
 
 ## Release Retrospective
 
+### v3.0.1 — release preparation (2026-12-27)
+
+- [x] Persist pending Data Storage uploads across reboot; test failed writes, acknowledgments and resets.
+
 ### v3.0.0 — release preparation (2026-11-28)
 
 This major release preparation combines the post-v2.2.0 develop work with the
